@@ -1,7 +1,9 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { StoreIcon } from '../icons';
+import NotFound from './notFound';
 import Button from '../components/button';
+import { getUser } from '../api/api';
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -21,9 +23,14 @@ export default function AdminDashboard() {
     navigate('/admin-dashboard/refund-store', { state: { store: store.name, refundAmount: store.totalRevenue } });
   }
 
+  const user = getUser();
+  if (user?.role !== 'admin') {
+    return <NotFound />;
+  }
+
   return (
     <div>
-      <div className='text-neutral-100'>Everything you need to run Pizza Shop.</div>
+      <div className='text-neutral-100'>The secret dashboard.</div>
 
       <div className='bg-neutral-100 overflow-clip my-4'>
         <div className='flex flex-col'>
