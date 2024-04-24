@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { CloseEyeIcon, PersonIcon, EmailIcon } from '../icons';
+import { CloseEyeIcon, KeyIcon, EmailIcon } from '../icons';
 import Button from '../components/button';
 import { Api } from '../api/api';
 import { useBreadcrumb } from '../hooks/appNavigation';
@@ -27,21 +27,12 @@ export default function Login({ setUser }) {
     }
   }
 
-  async function register() {
-    try {
-      setUser(await Api.register('bud smith', email, password));
-      navigateToParentPath();
-    } catch (error) {
-      displayMessage(JSON.stringify(error));
-    }
-  }
-
   function displayMessage(msg) {
     setMessage(msg);
   }
 
   return (
-    <View title='Login'>
+    <View title='Welcome back'>
       <div className='my-4 flex  justify-center items-center flex-col'>
         <div className='h-4 text-yellow-200 font-normal'>{message}</div>
 
@@ -56,6 +47,7 @@ export default function Login({ setUser }) {
                   type='email'
                   value={email}
                   ref={emailRef}
+                  required
                   onChange={(e) => setEmail(e.target.value)}
                   id='email'
                   className='py-3 ps-11 pe-4 block w-full bg-white/10 border-white/20 text-white placeholder:text-white rounded-lg text-sm focus:border-white/30 focus:ring-white/30 sm:p-4 sm:ps-11'
@@ -75,6 +67,7 @@ export default function Login({ setUser }) {
                   id='password'
                   type='password'
                   value={password}
+                  required
                   onChange={(e) => setPassword(e.target.value)}
                   className='py-3 ps-11 pe-4 block w-full bg-white/10 border-white/20 text-white placeholder:text-white rounded-lg text-sm focus:border-white/30 focus:ring-white/30 sm:p-4 sm:ps-11'
                   placeholder='Password'
@@ -84,14 +77,13 @@ export default function Login({ setUser }) {
                 </button>
 
                 <div className='absolute inset-y-0 start-0 flex items-center pointer-events-none z-20 ps-4'>
-                  <PersonIcon />
+                  <KeyIcon />
                 </div>
               </div>
             </div>
 
             <div className='flex flex-row mt-8'>
               <Button title='Login' submit />
-              <Button title='Register' onPress={register} />
             </div>
           </div>
         </form>
