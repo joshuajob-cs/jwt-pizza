@@ -61,8 +61,8 @@ The EBU is the European Broadcasting Union. They provide a list of things that a
 
    | File | Peak level | Peak count | Actually clipped? |
    |---|---|---|---|
-   | clean (pink noise + 220 Hz tone) | −20.0 dB | 2 | no |
-   | clipped (same, +30 dB, 16-bit) | 0.0 dB | 314,772 | yes |
+   | clean (pink noise + 220 Hz tone) | −19.8 dB | 2 | no |
+   | clipped (same, +30 dB, 16-bit) | 0.0 dB | 314,717 | yes |
    | pure 220 Hz tone, −12 dB | −30.1 dB | 5,200 | no |
 3. I had code that made edits to clean up the audio. I had two different methods of cleaning the audio. I wanted to know which version was better or if either made the audio worse instead of better. I created a before version of the file and then ran it through both methods. I mixed them up so I wouldn't know which was which. Then I was able to take unbiased notes on what I noticed about the audio.
 
@@ -92,6 +92,139 @@ The EBU is the European Broadcasting Union. They provide a list of things that a
    | 26 | 24 | 9.1 ms off | 2, both real faults |
 
 ### Reproduction
+
+Use a Linux terminal, install ffmpeg, and run the following code.
+
+**Normal clip (used by Experiments 1 and 2)**
+
+```bash
+# Generates normal synthetic audio
+ffmpeg -loglevel error -f lavfi -i "anoisesrc=d=10:c=pink:a=0.1:r=48000:seed=329" -f lavfi -i "sine=f=220:d=10:r=48000" \
+  -filter_complex "[0][1]amix=inputs=2:normalize=0,volume=-6dB" clean.wav
+```
+
+**Experiment 1: hum at different levels**
+
+```bash
+# Measures the hum in a file
+band() {
+  ffmpeg -i "$1" -af "bandpass=f=60:width_type=h:w=4,astats=measure_perchannel=none" -f null - 2>&1 | grep "RMS level dB" | awk '{print $NF}'
+}
+normal=$(band clean.wav)
+
+# Generates hum at quieter levels and tests each one
+for db in 30 35 40 45 50 55 60; do
+  ffmpeg -loglevel error -y -f lavfi -i "sine=f=60:d=10:r=48000" -i clean.wav \
+    -filter_complex "[0]volume=-${db}dB[h];[1][h]amix=inputs=2:normalize=0" hum.wav
+  # The test: catches hum more than 3 dB louder than normal
+  awk -v d="$db" -v n="$normal" -v h="$(band hum.wav)" \
+    'BEGIN { x = h - n; printf "hum turned down %d dB: %.1f dB louder, %s\n", d, x, (x > 3 ? "caught" : "missed") }'
+done
+```
+
+Prints:
+
+- hum turned down 30 dB: 7.2 dB louder, caught
+- hum turned down 35 dB: 3.7 dB louder, caught
+- hum turned down 40 dB: 1.5 dB louder, missed
+- hum turned down 45 dB: 0.5 dB louder, missed
+- hum turned down 50 dB: 0.2 dB louder, missed
+- hum turned down 55 dB: 0.0 dB louder, missed
+- hum turned down 60 dB: 0.0 dB louder, missed
+
+**Experiment 2: clipping**
+
+```bash
+# Generates clipped synthetic audio
+ffmpeg -loglevel error -i clean.wav -af "volume=30dB" -c:a pcm_s16le clipped.wav
+
+# Generates synthetic audio that reaches its peak a lot but is not being clipped
+ffmpeg -loglevel error -f lavfi -i "sine=f=220:d=10:r=48000" -af volume=-12dB puresine.wav
+
+# Measures maximum volume and how many peaks for all 3
+for f in clean clipped puresine; do
+  ffmpeg -i $f.wav -af astats=measure_perchannel=none -f null - 2>&1 | grep -E "Peak level dB|\] Peak count"
+done
+```
+
+Prints:
+
+- normal: −19.8 dB, 2 peaks
+- clipped: 0.0 dB, 314,717 peaks
+- peaks a lot: −30.1 dB, 5,200 peaks
+
+**Experiment 3: blind listening**
+
+```bash
+# Generates normal audio
+ffmpeg -loglevel error -y -f lavfi -i "flite=text='Join the Humor U stand-up comedy club and help us build fun coding tools.':voice=slt" \
+  -f lavfi -i "anoisesrc=d=9:c=pink:a=0.05:r=48000:seed=329" \
+  -filter_complex "[0]aresample=48000,adelay=1000,apad=pad_dur=1[v];[v][1]amix=inputs=2:duration=shortest:normalize=0" voice.wav
+
+# Cleans it up two ways: denoise, and cutting the low rumble
+ffmpeg -loglevel error -y -i voice.wav -af "afftdn=nf=-30:nr=20" denoised.wav
+ffmpeg -loglevel error -y -i voice.wav -af "highpass=f=200" highpassed.wav
+
+# Randomizes the names and saves the answers in key.txt
+paste -d' ' <(printf "%s\n" A B C) <(shuf -e voice.wav denoised.wav highpassed.wav) > key.txt
+while read name file; do cp "$file" "$name.wav"; done < key.txt
+
+# Plays each one
+for f in A B C; do echo "$f"; ffplay -loglevel error -nodisp -autoexit "$f.wav"; done
+```
+
+Write down which one sounds the cleanest, then check with `cat key.txt`.
+
+**Experiment 4: metamorphic sync check**
+
+```bash
+# Installs numpy in its own folder
+python3 -m venv venv
+venv/bin/pip install numpy
+```
+
+```bash
+# Creates the generator for the board and camera audio
+venv/bin/python - <<'EOF'
+import numpy as np
+
+rate = 8000
+rng = np.random.default_rng(329)
+
+# Generates board audio
+syllables = np.repeat(rng.random(150 * 5) < 0.6, rate // 5)
+board = rng.normal(size=150 * rate) * syllables
+
+# Generates camera audio
+def camera(skip_at=None):
+    start = int(23.4 * rate)
+    if skip_at is None:
+        cam = board[start:start + 100 * rate]
+    else:  # the camera stops for 5 s
+        a = int(skip_at * rate)
+        cam = np.concatenate([board[start:start + a], board[start + a + 5 * rate:start + 105 * rate]])
+    return cam + rng.normal(size=len(cam)) * 0.3
+
+# Syncs the camera to the board
+def sync(cam):
+    n = len(board) + len(cam)
+    match = np.fft.irfft(np.fft.rfft(board, n) * np.conj(np.fft.rfft(cam, n)), n)
+    return np.argmax(match[:len(board)]) / rate
+
+# Metamorphic check: cutting d seconds should move the offset by d
+for name, cam in [("normal recording", camera()), ("camera stops for 5 s", camera(skip_at=55))]:
+    offset = sync(cam)
+    print(f"{name}: offset {offset:.3f} s")
+    for d in [5, 10, 15, 20, 25, 30]:
+        off_by = (sync(cam[d * rate:]) - (offset + d)) * 1000
+        print(f"  cut {d} s: {off_by:+.1f} ms off, {'holds' if abs(off_by) <= 15 else 'inconsistent'}")
+EOF
+```
+
+Prints:
+
+- normal recording: offset 23.400 s; every cut (5 to 30 s) holds, 0.0 ms off
+- camera stops for 5 s: offset 23.400 s; cut 5 s holds; cuts of 10 to 30 s inconsistent, 5000.0 ms off
 
 ## What I learned
 
