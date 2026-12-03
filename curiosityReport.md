@@ -39,9 +39,66 @@ The EBU is the European Broadcasting Union. They provide a list of things that a
 
 ## Experiments
 
+1. I had some code that is supposed to look for problems in the audio. I wanted to have confidence in this code, so I used defect injection. I wrote fake synthetic audio and then I injected defects. For each defect I injected it at different strengths (some unnoticeable, some very noticeable), so that I could find the weakest defect that my code would catch.
+
+   | Detector | Injected defect | Strengths swept | Weakest caught |
+   |---|---|---|---|
+   | level | volume step half-way through | 1 … 10 dB | 6 dB |
+   | clipping | hard clip at a ceiling, as a share of peak | 0.95 … 0.2 | 0.6 |
+   | dropout | digital silence during talking | 2 … 200 ms | 5 ms |
+   | echo | copy 18 ms late | −30 … 0 dB | −20 dB |
+   | late copy | roomy copy 5.3 s late | −30 … 0 dB | −24 dB |
+   | reverb | added room (RT60) | 0.1 … 1.2 s | 0.5 s |
+   | voice tone | bass boost under 200 Hz | 0 … 15 dB | 9 dB |
+   | hum | 60 Hz plus 4 harmonics | −80 … −40 dBFS | −45 dBFS |
+
+   Before I injected defects, the code confirmed there was none, and after I started injecting them, the code caught the stronger defects.
+2. I noticed that the audio recorder was clipping some audio. Clipping is when something is too loud for the recorder to store it correctly, so the recorder cuts down the sound when it gets too loud. This makes it sound really bad. I noticed that when clipping happened as a comedian was speaking that was problematic, but when people were clapping and it got too loud that was not a problem.
+
+   The recorder's ceiling is represented by 0 dB and everything under that is negative. If an audio file hit 0 dB a bunch of times while a comedian was talking that was a problem.
+
+   I created a test that checked for clipping based on how many times the audio hit its loudest volume (since I already had that number anyway for other purposes). I used some synthetic audio to see if the test performed correctly. The test was inaccurate when the audio hit its own peak multiple times, and that peak was not actually 0 dB. Now the test measures what the maximum volume is as well as how many times the peak is hit. Peaks are only counted if the maximum volume of the file is 0 dB.
+
+   | File | Peak level | Peak count | Actually clipped? |
+   |---|---|---|---|
+   | clean (pink noise + 220 Hz tone) | −20.0 dB | 2 | no |
+   | clipped (same, +30 dB, 16-bit) | 0.0 dB | 314,772 | yes |
+   | pure 220 Hz tone, −12 dB | −30.1 dB | 5,200 | no |
+3. I had code that made edits to clean up the audio. I had two different methods of cleaning the audio. I wanted to know which version was better or if either made the audio worse instead of better. I created a before version of the file and then ran it through both methods. I mixed them up so I wouldn't know which was which. Then I was able to take unbiased notes on what I noticed about the audio.
+
+   | Test | Measured | What I heard | Decision |
+   |---|---|---|---|
+   | Denoise, Comic A | removed top of comic's voice (6.7 dB) | no difference | safe to use |
+   | Denoise, Comic B | removed background noise (8–20 dB) | a little better | worth using |
+   | Lav vs room recorder | — | lav better | use the lav |
+   | De-clip | — | better only during applause | not used |
+
+   For the denoise filter the code measured a difference before and after it was used on comedian A's audio when I could not tell the difference. This suggested that the filter was not hurting the audio and would be safe to use. It helped a little bit with comedian B's audio. I didn't use the de-clip filter because it only made an audible difference during audience applause, and I did not hear any impact anywhere else.
+
+4. I created a metamorphic check for the audio sync. It cuts a video some number of seconds from the beginning of the file, and expects the audio to be offset by that same amount. The audio sync for October had a bug that I had to find by manually watching video, and this check found it automatically (a cut of 5 or 10 seconds did not, but cuts of 15 seconds or more did). It was cool that it caught a bug without even knowing what the right answer was.
+
+   **Synthetic clips**
+
+   | Case | Expected | Got |
+   |---|---|---|
+   | normal recording | relation holds | holds, 0.00 ms off at cuts of 10/20/30 s |
+   | recording skips 5 seconds | relation holds | holds, 0.00 ms off |
+   | bug planted: lie about where the audio was cut | check fails | fails, up to 4,750 ms off |
+
+   **Real clips, 30 s cut**
+
+   | Clips | Passed | Worst passing clip | Failed |
+   |---|---|---|---|
+   | 26 | 24 | 9.1 ms off | 2, both real faults |
+
 ### Reproduction
 
 ## What I learned
+
+The metamorphic test caught a bug that I had to find manually earlier. It's funny because I feel like the check got super lucky. I accidentally stopped the camera for a little bit in the middle of the show (intermission), and the check caught this exactly. When the video was cut 30 seconds it moved the audio sync checks from before the camera went out to after which made them show different things. If the camera had cut out somewhere else than during the intermission this check might not have caught it. That is what is cool about metamorphic tests. They cover only a little bit of surface each but when you have a bunch of them you can catch more of the problems that are there.
+
+
+ missed an audio bug in the show because it was just one test. Real metamorphic testing must involve multiple stacked on top of one another testing different things because each tends to test a small surface.
 
 Something I might want to explore in the future is unsupervised machine learning as an automated oracle. Because by definition it is supposed to find patterns without labels from a human. But are these patterns even useful if humans don't assign meaning to them afterwards? How much of the oracle problem does unsupervised learning solve? Would it be considered a solution to the oracle problem if a program could analyze user statistics and rewrite itself to solve the problem (as PostHog tries to enable to some extent), or does this place the users as oracles (and turn them away because they want the code to be functioning perfectly before they see it)?
 
