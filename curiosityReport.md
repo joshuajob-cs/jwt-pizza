@@ -75,7 +75,7 @@ The EBU is the European Broadcasting Union. They provide a list of things that a
 
    For the denoise filter the code measured a difference before and after it was used on comedian A's audio when I could not tell the difference. This suggested that the filter was not hurting the audio and would be safe to use. It helped a little bit with comedian B's audio. I didn't use the de-clip filter because it only made an audible difference during audience applause, and I did not hear any impact anywhere else.
 
-4. I created a metamorphic check for the audio sync. It cuts a video some number of seconds from the beginning of the file, and expects the audio to be offset by that same amount. The audio sync for October had a bug that I had to find by manually watching video, and this check found it automatically (a cut of 5 or 10 seconds did not, but cuts of 15 seconds or more did). It was cool that it caught a bug without even knowing what the right answer was.
+4. I created a metamorphic check for the audio sync. It cuts a video some number of seconds from the beginning of the file, and expects the audio to be offset by that same amount. The audio sync for October had a bug that I had to find by manually watching video, and this check found it automatically (an offset of 5 or 10 seconds did not but offsets of 15 or higher do). It was cool that it caught a bug without even knowing what the right answer was.
 
    **Synthetic clips**
 
@@ -95,7 +95,7 @@ The EBU is the European Broadcasting Union. They provide a list of things that a
 
 ## What I learned
 
-The metamorphic test caught a bug that I had to find manually earlier. It's funny because I feel like the check got super lucky. I accidentally stopped the camera for a little bit in the middle of the show (intermission), and the check caught this exactly. When the video was cut 30 seconds it moved the audio sync checks from before the camera went out to after which made them show different things. If the camera had cut out somewhere else than during the intermission this check might not have caught it. That is what is cool about metamorphic tests. They cover only a little bit of surface each but when you have a bunch of them you can catch more of the problems that are there.
+The metamorphic test caught a bug that I had to find manually earlier. It's funny because I feel like the check got super lucky. I accidentally stopped the camera for a little bit in the middle of the show (intermission), and the check caught this exactly. When the video was cut 30 seconds it moved the audio sync checks from before the camera went out to after which made them show different things. If the camera had cut out somewhere else than during the intermission this check might not have caught it. That is what is cool about metamorphic tests. They cover only a little bit of surface each but when you have a bunch of them you can find more kinds of problems.
 
 
  missed an audio bug in the show because it was just one test. Real metamorphic testing must involve multiple stacked on top of one another testing different things because each tends to test a small surface.
