@@ -15,10 +15,40 @@ After I worked on the webpages, I had the *confidence* to take on something more
 
 ## How I researched it
 
+I told AI about the problems I was coming up with in trying to automate stuff for Humor U. I was curious about the research that had been done on these problems. AI suggested some useful papers I could read. I started by researching the oracle problem, using Barr et al.'s survey [[1]](#references). The oracle problem is this: when a tester is designing a test they must create an input for the test, and then they must expect a certain output. It is easy to automatically generate inputs, but it is more difficult to generate correct outputs for these inputs. The thing that decides whether an output is right is called the test oracle [[1]](#references). Humans can often look at a test and identify whether the output correctly follows the input and therefore identify the output as either accurate or invalid. Can you really automate that? Take for example a test that asserts a function add(2,2) outputs 5. Before AI, only a human would be able to look at this test and say that the output clearly does not match the input. AI has at least partially solved the oracle problem. But it only knows this is wrong because humans of the past have performed the role of oracle for this problem already. Simultaneously it feels as though the oracle problem is more of a bottleneck than ever. AI can generate code quickly, and yet can never fully solve the oracle problem.
+
+The oracle problem was present while I was writing HTML pages. AI could generate tests for these HTML pages and validate for example that the elements were all showing up on the page, and that clicking a button actually went to the correct location. In this case I think AI was a good oracle. It was intuitive to AI that the code should be reachable and should impact the user. But I was needed as an oracle to determine whether the webpage was showing the user what to do rather than telling the user what to do. I was able to notice that the page was a mess when the AI had no understanding of this.
+
+Working with video and audio I wondered if I could even be a good oracle. Do I know what sounds and looks good? What viewers will like? While I was writing tests for the video and audio, there was no preexisting "correct answer". We have some reels from the past that have been successful, but was it because of the editing? Because the jokes were funny? Because we had a good crowd? Because the people who viewed it were good friends with the comic? Because the club was more popular back then?
+
+I had AI summarize a few of the other sources for me:
+- Metamorphic Testing [[2]](#references). I read some of it and asked AI questions to clarify what I did not understand about metamorphic testing until I understood it enough to call it out when it gave me examples that were not really metamorphic testing (e.g. testing audio sync with the wrong video is not metamorphic testing because you already know it is supposed to fail).
+- Mutation testing [[3]](#references). I asked AI about what mutation testing is and defect injection.
+- DNSMOS P.835 [[4]](#references). AI cited this as an example of how the industry attacks the problems I was experiencing with validating video/audio content.
+- QC catalogue [[5]](#references). AI listed off the checks for me that were applicable for my project.
+
 ## Current state of the art
+
+For Metamorphic Testing you test two or more inputs, and you examine the outputs. You make sure all outputs make sense in relation to each other based on a predefined rule [[2]](#references). For example I wrote code to sync the audio to video. If the code works correctly, then the audio should sync correctly regardless of where the video starts. So I could cut the video at different points e.g. 10 seconds in and 20 seconds in, and verify that the sync also starts the audio ten seconds later and 20 seconds later respectively. Since we had two cameras recording the same thing at the same time we could also verify that the sync syncs audio to the same point in time on both cameras. Metamorphic testing works even when you don't know what the correctly edited time is because it compares two runs instead of checking it against a correct one. It cannot prove what is correct, but it can find bugs.
+
+Defect injection is when you purposely change an input to a bad input and see if the tests catch it. For example I can alter the audio or video and see if my program flags it as bad quality. Mutation testing is when you alter the code to make sure it fails the tests [[3]](#references).
+
+No-reference quality testing can use machine learning to alleviate the oracle problem. Audio and video companies label content with human ratings and the model predicts what rating a human would give something [[4]](#references).
+
+The EBU is the European Broadcasting Union. They provide a list of things that are useful to verify on video/audio before posting it [[5]](#references). This was useful because I didn't even know what checks I wanted my program to run on the video/audio. I didn't know what to look for. 62 of their 356 items were human-only review, such as checking that the audio can be understood and isn't distorted. These checks are still problematic because I don't know if I would notice audio being distorted, but I can expect at least that comics will review their own sets after I post them to YouTube and tell me if something is wrong.
 
 ## Experiments
 
 ### Reproduction
 
 ## What I learned
+
+Something I might want to explore in the future is unsupervised machine learning as an automated oracle. Because by definition it is supposed to find patterns without labels from a human. But are these patterns even useful if humans don't assign meaning to them afterwards? How much of the oracle problem does unsupervised learning solve? Would it be considered a solution to the oracle problem if a program could analyze user statistics and rewrite itself to solve the problem (as PostHog tries to enable to some extent), or does this place the users as oracles (and turn them away because they want the code to be functioning perfectly before they see it)?
+
+## References
+
+1. E. T. Barr, M. Harman, P. McMinn, M. Shahbaz, and S. Yoo, "The Oracle Problem in Software Testing: A Survey," *IEEE Transactions on Software Engineering*, vol. 41, no. 5, pp. 507–525, May 2015. doi: [10.1109/TSE.2014.2372785](https://doi.org/10.1109/TSE.2014.2372785)
+2. T. Y. Chen, F.-C. Kuo, H. Liu, P.-L. Poon, D. Towey, T. H. Tse, and Z. Q. Zhou, "Metamorphic Testing: A Review of Challenges and Opportunities," *ACM Computing Surveys*, vol. 51, no. 1, Article 4, Jan. 2018. doi: [10.1145/3143561](https://doi.org/10.1145/3143561)
+3. Y. Jia and M. Harman, "An Analysis and Survey of the Development of Mutation Testing," *IEEE Transactions on Software Engineering*, vol. 37, no. 5, pp. 649–678, 2011. doi: [10.1109/TSE.2010.62](https://doi.org/10.1109/TSE.2010.62)
+4. C. K. A. Reddy, V. Gopal, and R. Cutler, "DNSMOS P.835: A Non-Intrusive Perceptual Objective Speech Quality Metric to Evaluate Noise Suppressors," *ICASSP 2022*. [arXiv:2110.01763](https://arxiv.org/abs/2110.01763)
+5. European Broadcasting Union, "EBU QC" (Tech 3363), file-based quality control item catalogue. [qc.ebu.io](https://qc.ebu.io) · [tech.ebu.ch/groups/qc](https://tech.ebu.ch/groups/qc)
