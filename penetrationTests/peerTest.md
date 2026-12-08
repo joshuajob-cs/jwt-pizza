@@ -193,7 +193,7 @@ _Joshua: add your five (or more) self-attack records here._
 | Date | 2026-12-07 |
 | Target | `PUT /api/auth` |
 | Classification | OWASP A07 – Identification & Authentication Failures |
-| Severity | 3 (account takeover) |
+| Severity | 4 (critical — complete authentication bypass) |
 | Description | `DB.getUser` skipped the bcrypt check whenever the password was falsy (`password && !bcrypt.compare(...)`) — a shortcut `updateUser` relied on to re-read a user. As a result, sending `PUT /api/auth` with a real `email` and **no password** returned HTTP 200 and a valid token for that account, logging in as anyone whose email was known. The login rate limiter skips successful requests, so it offered no protection against the bypass. Only the admin's email being secret kept the administrator account out of reach. |
 | Images | Code finding (see fix commit `8ef685f`); reproducible with a no-password `PUT /api/auth`. |
 | Corrections | `getUser` now always requires a password (`!user \|\| !password \|\| !bcrypt.compare(...)`), and `updateUser` re-reads through a new `getUserById` that looks a user up by primary key with no password check. No path can bypass the password now. Covered by a new test (`test(auth): login without a password is rejected`). |
@@ -205,7 +205,7 @@ _Joshua: add your five (or more) self-attack records here._
 | Date | 2026-12-07 |
 | Target | GitHub Actions build artifact `package` (public `jwt-pizza-service` repo) |
 | Classification | OWASP A08 – Software and Data Integrity Failures (also A05 – Security Misconfiguration) |
-| Severity | 3 |
+| Severity | 4 (critical — full service and database compromise) |
 | Description | The service's CI built a `dist/` directory whose `config.js` held every production secret in plaintext — the JWT signing secret, the factory API key, the Grafana metrics and logging keys, the RDS username, password and hostname, and the admin credentials — then uploaded `dist/` as an Actions artifact. On a **public** repository, Actions artifacts are downloadable by any signed-in GitHub user, so all of those secrets were retrievable by anyone (15 artifacts were present, the oldest from October, none expired). |
 | Images | 15 `package` artifacts listed in the Actions UI (since deleted). |
 | Corrections | `config.js` was removed from the artifact — the build now ships code only, and the deploy job writes `config.js` from GitHub secrets immediately before the image build, where it never leaves the runner. All 15 existing artifacts were deleted, and the exposed JWT secret and database password were rotated. |
@@ -241,7 +241,7 @@ _Joshua: add your five (or more) self-attack records here._
 | Date | 2026-12-07 |
 | Target | `PUT /api/auth` |
 | Classification | OWASP A07 – Identification & Authentication Failures |
-| Severity | 2 (information disclosure — reveals which emails have accounts) |
+| Severity | 1 (information disclosure — reveals which emails have accounts) |
 | Description | A login with a wrong password returns the same `404 unknown user` whether or not the email exists, but the response time gives it away. For a real account the server runs bcrypt against the stored hash (~0.4s extra); for an unknown email it finds no row and skips bcrypt. On production, wrong-password logins for a registered email took ~0.6–0.9s while an unknown email took ~0.33–0.37s — a consistent, measurable gap. An attacker can feed in an email list and learn which ones are real, then focus password attacks on them. |
 | Images | ![Self attack 5](images/selfAttack5.png) — output of `attack5-timing.sh` |
 | Corrections | Fixed. `getUser` now runs a bcrypt comparison against a dummy hash (same cost as real ones) when the email is unknown, so every login does exactly one bcrypt. Re-run on production after the deploy: a registered email took ~0.58–0.82s and unknown emails ~0.59–0.62s — no gap. Backend commits `2ed921d` (test), `caa564b` (impl). |
@@ -334,17 +334,17 @@ _Three attacks succeeded; three were defended. Destructive tests were avoided (n
 
 _Target: https://pizza.jasonpizza-service.click_
 
-### Attack 1
+### Attack 1 — Production secrets leaked via a public CI build artifact
 
 | Item | Result |
 |---|---|
-| Date |  |
-| Target |  |
-| Classification | OWASP A?? – |
-| Severity |  |
-| Description |  |
-| Images |  |
-| Corrections |  |
+| Date | 2026-12-08 |
+| Target | GitHub Actions build artifact `package` (public `N3ptune/jwt-pizza-service` repo) |
+| Classification | OWASP A05 – Security Misconfiguration (also A08 – Software and Data Integrity Failures) |
+| Severity | 4 (critical — full service and database compromise) |
+| Description | **Reconnaissance:** I located Jason's GitHub account by browsing the forks of the course `jwt-pizza` repository and sorting by most recently pushed — that narrowed hundreds of student forks to about four pages of active ones, and his account was quick to spot among them. From there I opened his public `jwt-pizza-service` fork and read the CI workflow directly. **Finding:** the service's CI "Write config file" step expands every production secret into `src/config.js`, and "Create dist" copies it into `dist/` (then seds in the RDS username, password and hostname) before uploading `dist/` as the Actions artifact `package` with no `retention-days`. On a **public** repository, Actions artifacts are downloadable by any signed-in GitHub user, so one download yielded, in plaintext: the JWT signing secret, the factory API key, both the Grafana metrics and logging push keys (endpoint, account ID, API key), and the database username, password and hostname. The JWT secret plus the database credentials together are a full service compromise — an attacker can connect directly to the RDS instance or mint a valid admin token and insert it into the `auth` table. The leaked Grafana keys further allow forging metrics and log entries in the victim's observability tenant. |
+| Images | ![Attack on Jason 1](images/joshAttack-artifact-leak.png) — the downloaded `package/config.js`, every secret value redacted, confirming all fields were populated with real credentials. |
+| Corrections | Recommended to Jason: stop shipping `config.js` in the artifact — build code only and have the deploy job write `config.js` from GitHub secrets just before the image build, so secrets never leave the runner; set a short `retention-days`; delete all existing `package` artifacts; and rotate the JWT secret, database password, factory key and Grafana tokens, since they have been exposed. |
 
 ### Attack 2
 
