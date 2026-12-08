@@ -141,7 +141,7 @@ interface PizzaService {
   /** The user for the saved token, or null. [GET] /api/user/me */
   getUser(): Promise<User | null>;
   /** Save a user's changed name, email, and/or password. [PUT] /api/user/:userId */
-  updateUser(user: User): Promise<User>;
+  updateUser(user: User, currentPassword?: string): Promise<User>;
   /** One page of users (admin); `*` in nameFilter is a wildcard. [GET] /api/user?page&limit&name */
   getUsers(page: number, limit: number, nameFilter: string): Promise<UserList>;
   /** Delete a user (admin); their orders stay. [DELETE] /api/user/:userId */

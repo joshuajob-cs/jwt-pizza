@@ -101,9 +101,12 @@ class HttpPizzaService implements PizzaService {
     return Promise.resolve(result);
   }
 
-  /** [PUT] /api/user/:userId, then save the fresh token the backend issues for the changed user. */
-  async updateUser(updatedUser: User): Promise<User> {
-    const { user, token } = await this.callEndpoint(`/api/user/${updatedUser.id}`, 'PUT', updatedUser);
+  /**
+   * [PUT] /api/user/:userId, then save the fresh token the backend issues for the changed user.
+   * `currentPassword` is required by the backend when changing your own email or password.
+   */
+  async updateUser(updatedUser: User, currentPassword?: string): Promise<User> {
+    const { user, token } = await this.callEndpoint(`/api/user/${updatedUser.id}`, 'PUT', { ...updatedUser, currentPassword });
     localStorage.setItem('token', token);
     return Promise.resolve(user);
   }
