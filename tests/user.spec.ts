@@ -40,7 +40,7 @@ async function loginAdmin(page: Page) {
 }
 
 // Change any of name, email, and password in the edit dialog and wait for the dialog to close.
-async function updateUser(page: Page, changes: { name?: string; email?: string; password?: string }) {
+async function updateUser(page: Page, changes: { name?: string; email?: string; password?: string; currentPassword?: string }) {
   await page.getByRole('button', { name: 'Edit' }).click();
   await expect(page.locator('h3')).toContainText('Edit user');
   if (changes.name) {
@@ -51,6 +51,9 @@ async function updateUser(page: Page, changes: { name?: string; email?: string; 
   }
   if (changes.password) {
     await page.getByLabel('password', { exact: true }).fill(changes.password);
+  }
+  if (changes.currentPassword) {
+    await page.getByLabel('current password', { exact: true }).fill(changes.currentPassword);
   }
   await page.getByRole('button', { name: 'Update' }).click();
 
@@ -73,7 +76,7 @@ test('updateUser email', async ({ page }) => {
   const { email } = await registerDiner(page);
   const newEmail = `new${email}`;
 
-  await updateUser(page, { email: newEmail });
+  await updateUser(page, { email: newEmail, currentPassword: 'diner' });
   await expect(page.getByRole('main')).toContainText(newEmail);
 
   await page.getByRole('link', { name: 'Logout' }).click();
@@ -84,7 +87,7 @@ test('updateUser email', async ({ page }) => {
 test('updateUser password', async ({ page }) => {
   const { name, email } = await registerDiner(page);
 
-  await updateUser(page, { password: 'newpassword' });
+  await updateUser(page, { password: 'newpassword', currentPassword: 'diner' });
 
   await page.getByRole('link', { name: 'Logout' }).click();
   await login(page, email, 'newpassword');
