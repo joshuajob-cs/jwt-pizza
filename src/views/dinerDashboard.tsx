@@ -24,6 +24,7 @@ export default function DinerDashboard(props: Props) {
   const nameRef = React.useRef<HTMLInputElement>(null);
   const emailRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
+  const currentPasswordRef = React.useRef<HTMLInputElement>(null);
   const [updateError, setUpdateError] = React.useState('');
 
   React.useEffect(() => {
@@ -46,6 +47,7 @@ export default function DinerDashboard(props: Props) {
 
   /**
    * Saves the dialog's edits, shows them on the page, then closes the dialog. A blank password means "keep the old one".
+   * The backend requires the current password when the email or password changes, so it is sent along.
    * If the backend refuses, the dialog stays open with the error and the page keeps the old values.
    * The delay lets Preline see the dialog as open before it is told to close.
    */
@@ -58,7 +60,7 @@ export default function DinerDashboard(props: Props) {
       roles: user.roles,
     };
     try {
-      await pizzaService.updateUser(updatedUser);
+      await pizzaService.updateUser(updatedUser, currentPasswordRef.current?.value || undefined);
     } catch (error: any) {
       setUpdateError(error.message ?? `Update failed (error ${error.code}). Please try again.`);
       return;
@@ -180,6 +182,8 @@ export default function DinerDashboard(props: Props) {
                 <input type="email" aria-label="email" className="col-span-4 border border-gray-300 rounded-md p-1" defaultValue={user.email} ref={emailRef} />
                 <div className="font-semibold">password:</div>
                 <input id="password" type="password" aria-label="password" className="col-span-4 border border-gray-300 rounded-md p-1" defaultValue="" ref={passwordRef} />
+                <div className="font-semibold">current password:</div>
+                <input id="current-password" type="password" aria-label="current password" placeholder="required to change email or password" className="col-span-4 border border-gray-300 rounded-md p-1" defaultValue="" ref={currentPasswordRef} />
               </div>
               {updateError && <div className="text-sm text-red-600">{updateError}</div>}
             </div>
