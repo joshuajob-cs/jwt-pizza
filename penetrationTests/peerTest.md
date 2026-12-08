@@ -244,7 +244,7 @@ _Joshua: add your five (or more) self-attack records here._
 | Severity | 2 (information disclosure — reveals which emails have accounts) |
 | Description | A login with a wrong password returns the same `404 unknown user` whether or not the email exists, but the response time gives it away. For a real account the server runs bcrypt against the stored hash (~0.4s extra); for an unknown email it finds no row and skips bcrypt. On production, wrong-password logins for a registered email took ~0.6–0.9s while an unknown email took ~0.33–0.37s — a consistent, measurable gap. An attacker can feed in an email list and learn which ones are real, then focus password attacks on them. |
 | Images | ![Self attack 5](images/selfAttack5.png) — output of `attack5-timing.sh` |
-| Corrections | _Pending (his decision — not yet fixed)._ Make the timing constant: always run a bcrypt comparison against a fixed dummy hash when the email is unknown, so the real and fake paths take the same time. |
+| Corrections | Fixed. `getUser` now runs a bcrypt comparison against a dummy hash (same cost as real ones) when the email is unknown, so every login does exactly one bcrypt. Re-run on production after the deploy: a registered email took ~0.58–0.82s and unknown emails ~0.59–0.62s — no gap. Backend commits `2ed921d` (test), `caa564b` (impl). |
 
 
 ---
