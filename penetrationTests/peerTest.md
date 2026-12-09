@@ -378,21 +378,21 @@ _Target: https://pizza.jasonpizza-service.click_
 | Target | `PUT https://pizza-service.jasonpizza-service.click/api/auth` |
 | Classification | OWASP A07 – Identification & Authentication Failures |
 | Severity | 1 (information disclosure — reveals which emails have accounts) |
-| Description | A wrong-password login returns the same `404 unknown user` whether or not the email exists, but the response time can give it away: for a real account the server runs bcrypt against the stored hash; for an unknown email it finds no row and skips bcrypt, returning faster. Measured with `attacks4-5.sh` (15 samples each). _Observed: known email `d@jwt.com` ~___s vs unknown ~___s — paste the median gap, or note "no gap" if he already runs a constant-time dummy compare (then severity 0, defended)._ |
-| Images | _[screenshot of attacks4-5.sh timing output]_ |
+| Description | A wrong-password login returns the same `404 unknown user` whether or not the email exists, but the response time gives it away: for a real account the server runs bcrypt against the stored hash; for an unknown email it finds no row and skips bcrypt, returning faster. Measured with `attacks4-5.sh` (15 samples each). Confirmed on production: wrong-password logins for the registered email `d@jwt.com` took ~0.47–0.65s (median ~0.52s), while an unknown email returned in ~0.26s — a consistent ~0.25s gap that reliably distinguishes real accounts from non-existent ones. An attacker can feed an email list through this and learn which addresses have accounts, then target password attacks at them. |
+| Images | ![Attack on Jason 4](images/joshAttack4-timing.png) — `attacks4-5.sh` timing output: known email ~0.5s vs unknown ~0.26s. |
 | Corrections | Recommended to Jason: run one bcrypt comparison against a dummy hash when the email is unknown, so every login costs the same regardless of whether the account exists. |
 
-### Attack 5 — Login rate limiter bypassed via spoofed X-Forwarded-For
+### Attack 5 — Login rate-limiter bypass via spoofed X-Forwarded-For (attempted — defended)
 
 | Item | Result |
 |---|---|
 | Date | 2026-12-08 |
 | Target | `PUT https://pizza-service.jasonpizza-service.click/api/auth` |
 | Classification | OWASP A07 – Identification & Authentication Failures (also A04 – Insecure Design) |
-| Severity | 2 (weak brute-force control) |
-| Description | The service rate-limits `/api/auth` (20 per 15 min), but the limiter is keyed per-IP, stored in-memory per task, and the app sets `trust proxy`, so the client IP is taken from the `X-Forwarded-For` header. An attacker who rotates that header (or rotates source IPs) gets a fresh budget each time, defeating the limit; the in-memory store also resets on every deploy and isn't shared across ECS tasks. Tested with `attacks4-5.sh` 5a (one IP) vs 5b (rotating spoofed XFF). _Observed: 5a reached HTTP 429 at attempt ___, 5b never did (or: paste what happened)._ |
-| Images | _[screenshot of attacks4-5.sh 5a/5b output]_ |
-| Corrections | Recommended to Jason: key the limiter on something the client can't forge (a trusted proxy count that matches the real hop depth, or an account-based lockout in a shared store like Redis), rather than the raw `X-Forwarded-For`. |
+| Severity | 0 (attempted, properly mitigated) |
+| Description | The service rate-limits `/api/auth` (20 per 15 min) and sets `app.set('trust proxy', 1)`. I tried to defeat the limit by sending a different forged `X-Forwarded-For` on each request (`attacks4-5.sh` 5b, 25 attempts), reasoning that a spoofable client IP would hand each request a fresh counter. It did not work: all 25 spoofed requests returned **429 Too Many Requests**, identical to 25 from a single real IP (5a). Because his ALB appends the genuine client IP and `trust proxy` is set to exactly 1 hop, Express derives the client IP from the real connection and ignores the attacker-supplied header entries, so the limiter counts the true source. The spoof would only succeed if `trust proxy` were set too permissively (`true` or a large number); 1 is the correct value for a single proxy. |
+| Images | ![Attack on Jason 5](images/joshAttack5-ratelimit-defended.png) — 25 logins with rotating spoofed `X-Forwarded-For`, every one still 429. |
+| Corrections | None needed — the control held. Residual (not exploited here): the limiter is per-IP and in-memory per task, so a genuinely distributed source (many real IPs) or a counter reset on redeploy could still aid a slow brute force; an account-based lockout in a shared store would harden it further. |
 
 
 ---
