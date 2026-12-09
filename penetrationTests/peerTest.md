@@ -346,53 +346,53 @@ _Target: https://pizza.jasonpizza-service.click_
 | Images | ![Attack on Jason 1](images/joshAttack-artifact-leak.png) — the downloaded `package/config.js`, every secret value redacted, confirming all fields were populated with real credentials. |
 | Corrections | Recommended to Jason: stop shipping `config.js` in the artifact — build code only and have the deploy job write `config.js` from GitHub secrets just before the image build, so secrets never leave the runner; set a short `retention-days`; delete all existing `package` artifacts; and rotate the JWT secret, database password, factory key and Grafana tokens, since they have been exposed. |
 
-### Attack 2
+### Attack 2 — Login bypass with an empty password
 
 | Item | Result |
 |---|---|
-| Date |  |
-| Target |  |
-| Classification | OWASP A?? – |
-| Severity |  |
-| Description |  |
-| Images |  |
-| Corrections |  |
+| Date | 2026-12-08 |
+| Target | `PUT https://pizza-service.jasonpizza-service.click/api/auth` |
+| Classification | OWASP A07 – Identification & Authentication Failures |
+| Severity | 4 (critical — complete authentication bypass) |
+| Description | In `database.js`, `getUser` guards the password check with `password && !bcrypt.compare(...)`, so when the password is missing the comparison is skipped and any existing email is authenticated. Sending `PUT /api/auth` with a real email and **no password** returns a valid token for that account — login as anyone whose email is known (admin included, if the admin email is discoverable). Confirmed on production: `curl -X PUT https://pizza-service.jasonpizza-service.click/api/auth -d '{"email":"d@jwt.com"}'` (no password field) returned **HTTP 200** with `{"user":{"id":2,"name":"pizza diner","email":"d@jwt.com","roles":[{"role":"diner"}]},"token":"<valid session token>"}` — a full login as that diner with no credentials. |
+| Images | ![Attack on Jason 2](images/joshAttack2-login-bypass.png) — the no-password `PUT /api/auth` returning 200 and a session token (token value redacted). |
+| Corrections | Recommended to Jason: require a password on every login (`!user \|\| !password \|\| !bcrypt.compare(...)`), and if `updateUser` relied on the shortcut, re-read the user by primary key instead. |
 
-### Attack 3
-
-| Item | Result |
-|---|---|
-| Date |  |
-| Target |  |
-| Classification | OWASP A?? – |
-| Severity |  |
-| Description |  |
-| Images |  |
-| Corrections |  |
-
-### Attack 4
+### Attack 3 — Account takeover via user update with no current password
 
 | Item | Result |
 |---|---|
-| Date |  |
-| Target |  |
-| Classification | OWASP A?? – |
-| Severity |  |
-| Description |  |
-| Images |  |
-| Corrections |  |
+| Date | 2026-12-08 |
+| Target | `PUT https://pizza-service.jasonpizza-service.click/api/user/:userId` |
+| Classification | OWASP A07 – Identification & Authentication Failures (also A01 – Broken Access Control) |
+| Severity | 3 (account takeover given a token) |
+| Description | `userRouter` → `database.js updateUser` changes a user's email or password with **no current-password check** — the only requirement is a valid token for that account (`userRouter.js` checks `user.id === userId`, then updates). Anyone who obtains a token (shared computer, XSS, intercepted request) can change the victim's password and lock them out. _Observed: registered a throwaway diner, then `PUT /api/user/<id>` with only that token and `{"password":"..."}` returned HTTP ___ and a fresh token — paste the exact result here._ |
+| Images | _[screenshot of the password change succeeding without the current password]_ |
+| Corrections | Recommended to Jason: require the current password for a self-service email/password change (admins editing others exempt), and delete the user's auth rows on a password change so old tokens stop working. |
 
-### Attack 5
+### Attack 4 — User enumeration through login timing
 
 | Item | Result |
 |---|---|
-| Date |  |
-| Target |  |
-| Classification | OWASP A?? – |
-| Severity |  |
-| Description |  |
-| Images |  |
-| Corrections |  |
+| Date | 2026-12-08 |
+| Target | `PUT https://pizza-service.jasonpizza-service.click/api/auth` |
+| Classification | OWASP A07 – Identification & Authentication Failures |
+| Severity | 1 (information disclosure — reveals which emails have accounts) |
+| Description | A wrong-password login returns the same `404 unknown user` whether or not the email exists, but the response time can give it away: for a real account the server runs bcrypt against the stored hash; for an unknown email it finds no row and skips bcrypt, returning faster. Measured with `attacks4-5.sh` (15 samples each). _Observed: known email `d@jwt.com` ~___s vs unknown ~___s — paste the median gap, or note "no gap" if he already runs a constant-time dummy compare (then severity 0, defended)._ |
+| Images | _[screenshot of attacks4-5.sh timing output]_ |
+| Corrections | Recommended to Jason: run one bcrypt comparison against a dummy hash when the email is unknown, so every login costs the same regardless of whether the account exists. |
+
+### Attack 5 — Login rate limiter bypassed via spoofed X-Forwarded-For
+
+| Item | Result |
+|---|---|
+| Date | 2026-12-08 |
+| Target | `PUT https://pizza-service.jasonpizza-service.click/api/auth` |
+| Classification | OWASP A07 – Identification & Authentication Failures (also A04 – Insecure Design) |
+| Severity | 2 (weak brute-force control) |
+| Description | The service rate-limits `/api/auth` (20 per 15 min), but the limiter is keyed per-IP, stored in-memory per task, and the app sets `trust proxy`, so the client IP is taken from the `X-Forwarded-For` header. An attacker who rotates that header (or rotates source IPs) gets a fresh budget each time, defeating the limit; the in-memory store also resets on every deploy and isn't shared across ECS tasks. Tested with `attacks4-5.sh` 5a (one IP) vs 5b (rotating spoofed XFF). _Observed: 5a reached HTTP 429 at attempt ___, 5b never did (or: paste what happened)._ |
+| Images | _[screenshot of attacks4-5.sh 5a/5b output]_ |
+| Corrections | Recommended to Jason: key the limiter on something the client can't forge (a trusted proxy count that matches the real hop depth, or an account-based lockout in a shared store like Redis), rather than the raw `X-Forwarded-For`. |
 
 
 ---
